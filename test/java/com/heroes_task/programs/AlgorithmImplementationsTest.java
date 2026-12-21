@@ -7,6 +7,7 @@ import com.battle.heroes.army.programs.Program;
 import com.battle.heroes.util.GameSpeedUtil;
 import org.junit.jupiter.api.Test;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -201,7 +202,7 @@ class AlgorithmImplementationsTest {
     }
 
     @Test
-    void simulationSortsTurnsSkipsDeadUnitsAndContinuesNextRound() throws InterruptedException {
+    void simulationAlternatesTurnsSkipsDeadUnitsAndContinuesNextRound() throws InterruptedException {
         Unit playerFast = unit("player-fast", 10, 10, 1, 0, 0);
         Unit playerSlow = unit("player-slow", 10, 2, 1, 0, 1);
         Unit computerFast = unit("computer-fast", 10, 8, 1, 26, 0);
@@ -234,12 +235,30 @@ class AlgorithmImplementationsTest {
         ), turns);
         assertEquals(List.of(
                 "player-fast",
-                "player-slow",
                 "computer-fast",
                 "player-fast"
         ), invocations);
         assertFalse(computerFast.isAlive());
         assertFalse(playerSlow.isAlive());
+    }
+
+    @Test
+    void suitableUnitsHandleLargeRowsWithLinearListTraversal() {
+        int unitsPerRow = 5_000;
+        List<Unit> firstUnits = new ArrayList<>(unitsPerRow);
+        List<Unit> secondUnits = new ArrayList<>(unitsPerRow);
+        for (int i = 0; i < unitsPerRow; i++) {
+            firstUnits.add(unit("first-" + i, 10, 1, 1, 0, i));
+            secondUnits.add(unit("second-" + i, 10, 1, 1, 1, i + unitsPerRow));
+        }
+        CountingUnitList firstRow = new CountingUnitList(firstUnits);
+        CountingUnitList secondRow = new CountingUnitList(secondUnits);
+
+        List<Unit> result = new SuitableForAttackUnitsFinderImpl()
+                .getSuitableUnits(List.of(firstRow, secondRow), true);
+
+        assertEquals(unitsPerRow * 2, result.size());
+        assertTrue(firstRow.getCount() + secondRow.getCount() <= unitsPerRow * 4);
     }
 
     @Test
@@ -295,6 +314,36 @@ class AlgorithmImplementationsTest {
 
         assertTrue(playerUnit.isAlive());
         assertTrue(computerUnit.isAlive());
+    }
+
+    @Test
+    void simulationAlternatesTurnsForLargeArmies() throws InterruptedException {
+        int unitCount = 1_000;
+        List<Unit> playerUnits = new ArrayList<>(unitCount);
+        List<Unit> computerUnits = new ArrayList<>(unitCount);
+        for (int i = 0; i < unitCount; i++) {
+            playerUnits.add(unit("player-" + i, 10, 1, 1, 0, i));
+            computerUnits.add(unit("computer-" + i, 10, 1, 1, 26, i));
+        }
+        Army player = army(playerUnits.toArray(Unit[]::new));
+        Army computer = army(computerUnits.toArray(Unit[]::new));
+        List<String> invocations = new ArrayList<>();
+        for (Unit unit : playerUnits) {
+            unit.setProgram(new TestProgram(unit, player, computer, new ArrayList<>())
+                    .recordInvocations(invocations));
+        }
+        for (Unit unit : computerUnits) {
+            unit.setProgram(new TestProgram(unit, computer, player, new ArrayList<>())
+                    .recordInvocations(invocations));
+        }
+
+        new SimulateBattleImpl((attacker, target) -> {}).simulate(player, computer);
+
+        assertEquals(unitCount * 2, invocations.size());
+        for (int i = 0; i < invocations.size(); i += 2) {
+            assertTrue(invocations.get(i).startsWith("player-"));
+            assertTrue(invocations.get(i + 1).startsWith("computer-"));
+        }
     }
 
     @Test
@@ -406,6 +455,30 @@ class AlgorithmImplementationsTest {
         private TestProgram recordInvocations(List<String> invocationLog) {
             this.invocationLog = invocationLog;
             return this;
+        }
+    }
+
+    private static final class CountingUnitList extends AbstractList<Unit> {
+        private final List<Unit> units;
+        private int getCount;
+
+        private CountingUnitList(List<Unit> units) {
+            this.units = units;
+        }
+
+        @Override
+        public Unit get(int index) {
+            getCount++;
+            return units.get(index);
+        }
+
+        @Override
+        public int size() {
+            return units.size();
+        }
+
+        private int getCount() {
+            return getCount;
         }
     }
 }

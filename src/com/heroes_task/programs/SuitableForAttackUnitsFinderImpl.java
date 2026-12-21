@@ -4,11 +4,14 @@ import com.battle.heroes.army.Unit;
 import com.battle.heroes.army.programs.SuitableForAttackUnitsFinder;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Выбирает живых юнитов, у которых нет живого блокирующего юнита в соседнем
  * ряду на той же координате y. Крайний ряд со стороны цели не блокируется.
+ * Индексация и проверка юнитов занимают ожидаемое O(U) времени и O(U) памяти.
  */
 public class SuitableForAttackUnitsFinderImpl implements SuitableForAttackUnitsFinder {
 
@@ -21,6 +24,19 @@ public class SuitableForAttackUnitsFinderImpl implements SuitableForAttackUnitsF
 
         int targetEdgeRow = isLeftArmyTarget ? LAST_ROW : 0;
         int blockingRowOffset = isLeftArmyTarget ? 1 : -1;
+        List<Set<Integer>> aliveCoordinatesByRow = new ArrayList<>(unitsByRow.size());
+
+        for (List<Unit> row : unitsByRow) {
+            Set<Integer> aliveCoordinates = new HashSet<>();
+            if (row != null) {
+                for (Unit unit : row) {
+                    if (unit != null && unit.isAlive()) {
+                        aliveCoordinates.add(unit.getyCoordinate());
+                    }
+                }
+            }
+            aliveCoordinatesByRow.add(aliveCoordinates);
+        }
 
         for (int rowIndex = 0; rowIndex < unitsByRow.size(); rowIndex++) {
             List<Unit> row = unitsByRow.get(rowIndex);
@@ -30,14 +46,13 @@ public class SuitableForAttackUnitsFinderImpl implements SuitableForAttackUnitsF
             boolean hasBlockingRow = rowIndex != targetEdgeRow
                     && blockingRowIndex >= 0
                     && blockingRowIndex < unitsByRow.size();
-            List<Unit> blockingRow = hasBlockingRow ? unitsByRow.get(blockingRowIndex) : null;
+            Set<Integer> blockingCoordinates = hasBlockingRow
+                    ? aliveCoordinatesByRow.get(blockingRowIndex)
+                    : null;
 
             for (Unit unit : row) {
                 if (unit == null || !unit.isAlive()) continue;
-                if (!hasBlockingRow || blockingRow == null
-                        || blockingRow.stream().noneMatch(blocker ->
-                        blocker != null && blocker.isAlive()
-                                && blocker.getyCoordinate() == unit.getyCoordinate())) {
+                if (!hasBlockingRow || !blockingCoordinates.contains(unit.getyCoordinate())) {
                     result.add(unit);
                 }
             }

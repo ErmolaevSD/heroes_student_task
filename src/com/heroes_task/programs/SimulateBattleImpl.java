@@ -47,9 +47,15 @@ public class SimulateBattleImpl implements SimulateBattle {
             List<Unit> playerQueue = sortedAliveUnits(playerArmy);
             List<Unit> computerQueue = sortedAliveUnits(computerArmy);
 
-            boolean attackResolved = takeTurns(playerQueue, playerUnits, computerUnits);
-            if (hasAliveUnits(playerArmy) && hasAliveUnits(computerArmy)) {
-                attackResolved |= takeTurns(computerQueue, computerUnits, playerUnits);
+            boolean attackResolved = false;
+            int turnCount = Math.max(playerQueue.size(), computerQueue.size());
+            for (int i = 0; i < turnCount; i++) {
+                if (i < playerQueue.size()) {
+                    attackResolved |= takeTurn(playerQueue.get(i), playerUnits, computerUnits);
+                }
+                if (i < computerQueue.size()) {
+                    attackResolved |= takeTurn(computerQueue.get(i), computerUnits, playerUnits);
+                }
             }
             if (!attackResolved) break;
 
@@ -65,24 +71,21 @@ public class SimulateBattleImpl implements SimulateBattle {
         }
     }
 
-    private boolean takeTurns(List<Unit> queue, Set<Unit> ownUnits, Set<Unit> enemyUnits)
+    private boolean takeTurn(Unit unit, Set<Unit> ownUnits, Set<Unit> enemyUnits)
             throws InterruptedException {
-        boolean attackResolved = false;
-        for (Unit unit : queue) {
-            if (!unit.isAlive()) continue;
-            if (unit.getProgram() == null) {
-                throw new IllegalStateException(
-                        "Alive unit has no battle program: " + unit.getName());
-            }
-
-            Unit target = unit.getProgram().attack();
-            if (target != null && target != unit
-                    && ownUnits.contains(unit) && enemyUnits.contains(target)) {
-                printBattleLog.printBattleLog(unit, target);
-                attackResolved = true;
-            }
+        if (!unit.isAlive()) return false;
+        if (unit.getProgram() == null) {
+            throw new IllegalStateException(
+                    "Alive unit has no battle program: " + unit.getName());
         }
-        return attackResolved;
+
+        Unit target = unit.getProgram().attack();
+        if (target == null || target == unit
+                || !ownUnits.contains(unit) || !enemyUnits.contains(target)) {
+            return false;
+        }
+        printBattleLog.printBattleLog(unit, target);
+        return true;
     }
 
     private List<Unit> sortedAliveUnits(Army army) {
